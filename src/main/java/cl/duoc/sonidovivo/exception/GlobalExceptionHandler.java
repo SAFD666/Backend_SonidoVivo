@@ -57,7 +57,11 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> credenciales(BadCredentialsException ex, HttpServletRequest req) {
         return responder(HttpStatus.UNAUTHORIZED, "Correo o contraseña incorrectos", req);
     }
-
+    // HTTP 403: Cuenta desactivada por un administrador (solo se informa si la contraseña era correcta).
+    @ExceptionHandler(CuentaDesactivadaException.class)
+    public ResponseEntity<ErrorResponse> cuentaDesactivada(CuentaDesactivadaException ex, HttpServletRequest req) {
+        return responder(HttpStatus.FORBIDDEN, ex.getMessage(), req);
+    }
     // HTTP 403: Acceso denegado (usuario autenticado pero sin permisos o recurso ajeno).
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ErrorResponse> prohibido(AccessDeniedException ex, HttpServletRequest req) {

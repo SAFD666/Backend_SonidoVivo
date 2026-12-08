@@ -16,7 +16,7 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
+import cl.duoc.sonidovivo.exception.CuentaDesactivadaException;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -71,9 +71,16 @@ public class AuthService {
         String hash = encontrado.map(Usuario::getPasswordHash).orElse(hashFicticio);
         boolean claveCorrecta = passwordEncoder.matches(req.password(), hash);
 
-        if (encontrado.isEmpty() || !claveCorrecta || !encontrado.get().isActivo()) {
+            if (encontrado.isEmpty() || !claveCorrecta) {
             loginAttemptService.registrarFallo(correo);
             throw new BadCredentialsException("Credenciales inválidas");
+        }
+
+        // Solo se avisa que la cuenta está desactivada si la contraseña es correcta:
+        // así nadie puede averiguar el estado de una cuenta sin conocer su clave.
+        if (!encontrado.get().isActivo()) {
+            throw new CuentaDesactivadaException(
+                    "Tu cuenta está desactivada. Comunícate con un administrador en contacto@sonidovivo.cl para recuperarla.");
         }
 
         loginAttemptService.registrarExito(correo);
