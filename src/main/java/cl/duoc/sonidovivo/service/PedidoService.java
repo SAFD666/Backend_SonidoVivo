@@ -16,7 +16,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -28,10 +30,12 @@ import java.util.stream.Collectors;
 // Un pedido cancelado no puede cambiar a otro estado (409) porque su stock ya fue devuelto.
 // Estado, tipo de entrega y método de pago se leen de sus tablas (CatalogoPedidoService).
 // La dirección es obligatoria para despacho y se guarda en la tabla direccion (UbicacionService).
+// Cada cambio de estado queda en el historial; un despacho que pasa a Enviado recibe su código de seguimiento.
 @Service
 public class PedidoService {
 
     private static final ZoneId ZONA = ZoneId.of("America/Santiago");
+    private static final DateTimeFormatter FORMATO_SEGUIMIENTO = DateTimeFormatter.ofPattern("yyMMdd");
 
     private final PedidoRepository pedidoRepository;
     private final ProductoRepository productoRepository;
@@ -107,7 +111,7 @@ public class PedidoService {
         pedido.setTipoEntrega(tipoEntrega);
         pedido.setMetodoPago(metodoPago);
         pedido.setFecha(LocalDate.now(ZONA));
-        pedido.setEstado(catalogo.estado(EstadoPedido.EN_PREPARACION));
+        pedido.cambiarEstado(catalogo.estado(EstadoPedido.EN_PREPARACION), yo.rol().getEtiqueta(), ahora());
         pedido.setTotal(total);
 
         pedidoRepository.saveAndFlush(pedido);
@@ -143,8 +147,9 @@ public class PedidoService {
     }
 
     // Administrador / Vendedor cambian el estado; cancelar devuelve el stock.
+    // Al pasar un despacho a Enviado se guarda el código de seguimiento (el del courier o uno generado).
     @Transactional
-    public PedidoResponse cambiarEstado(String codigo, EstadoPedido nuevo) {
+    public PedidoResponse cambiarEstado(String codigo, EstadoPedido nuevo, String seguimiento, UsuarioAutenticado yo) {
         Pedido p = buscar(codigo);
         EstadoPedido actual = p.getEstado();
         if (actual == nuevo) {
@@ -156,7 +161,12 @@ public class PedidoService {
         if (nuevo == EstadoPedido.CANCELADO) {
             devolverStock(p);
         }
-        p.setEstado(catalogo.estado(nuevo));
+        if (nuevo == EstadoPedido.ENVIADO && !p.esRetiro()) {
+            p.setCodigoSeguimiento(seguimiento != null && !seguimiento.isBlank()
+                    ? seguimiento.trim().toUpperCase(Locale.ROOT)
+                    : generarSeguimiento(p));
+        }
+        p.cambiarEstado(catalogo.estado(nuevo), yo.rol().getEtiqueta(), ahora());
         return PedidoResponse.desde(p);
     }
 
@@ -171,7 +181,7 @@ public class PedidoService {
             throw new ConflictoException("Solo se puede cancelar un pedido que está En preparación");
         }
         devolverStock(p);
-        p.setEstado(catalogo.estado(EstadoPedido.CANCELADO));
+        p.cambiarEstado(catalogo.estado(EstadoPedido.CANCELADO), yo.rol().getEtiqueta(), ahora());
         return PedidoResponse.desde(p);
     }
 
@@ -191,6 +201,15 @@ public class PedidoService {
     private Pedido buscar(String codigo) {
         return pedidoRepository.findByCodigo(codigo.trim().toUpperCase(Locale.ROOT))
                 .orElseThrow(() -> new RecursoNoEncontradoException("Pedido " + codigo + " no encontrado"));
+    }
+
+    // Ej.: SV-1004-261208 (número del pedido + fecha de envío)
+    private static String generarSeguimiento(Pedido p) {
+        return "SV-" + (1000 + p.getId()) + "-" + LocalDate.now(ZONA).format(FORMATO_SEGUIMIENTO);
+    }
+
+    private static LocalDateTime ahora() {
+        return LocalDateTime.now(ZONA);
     }
 
     public static String codigoDe(Long id) {

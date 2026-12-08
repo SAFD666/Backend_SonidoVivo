@@ -40,7 +40,7 @@ public class PedidoController {
     @ResponseStatus(HttpStatus.CREATED)
     @SecurityRequirement(name = "bearerAuth")
     @PreAuthorize("hasRole('CLIENTE')")
-    @Operation(summary = "Crear pedido", description = "Solo Cliente (el checkout del frontend es solo para clientes). El pedido queda a nombre del token. Descuenta stock.")
+    @Operation(summary = "Crear pedido", description = "Solo Cliente (el checkout del frontend es solo para clientes). El pedido queda a nombre del token. Descuenta stock y registra el primer paso del historial.")
     @ApiResponse(responseCode = "404", description = "Producto inexistente", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "409", description = "Stock insuficiente", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     public PedidoResponse crear(@Valid @RequestBody PedidoRequest req, @AuthenticationPrincipal UsuarioAutenticado yo) {
@@ -66,7 +66,7 @@ public class PedidoController {
 
     @GetMapping("/{codigo}")
     @SecurityRequirement(name = "bearerAuth")
-    @Operation(summary = "Ver pedido / comprobante", description = "Dueño, Administrador o Vendedor.")
+    @Operation(summary = "Ver pedido / comprobante", description = "Dueño, Administrador o Vendedor. Incluye código de seguimiento e historial de estados.")
     @ApiResponse(responseCode = "403", description = "Pedido de otra persona", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "404", description = "No existe", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     public PedidoResponse obtener(@PathVariable String codigo, @AuthenticationPrincipal UsuarioAutenticado yo) {
@@ -76,10 +76,11 @@ public class PedidoController {
     @PatchMapping("/{codigo}/estado")
     @SecurityRequirement(name = "bearerAuth")
     @PreAuthorize("hasAnyRole('ADMINISTRADOR','VENDEDOR')")
-    @Operation(summary = "Cambiar estado", description = "Administrador o Vendedor. Cancelar devuelve el stock; un pedido cancelado no puede reabrirse (409).")
+    @Operation(summary = "Cambiar estado", description = "Administrador o Vendedor. Queda en el historial. Un despacho que pasa a Enviado recibe código de seguimiento (el enviado o uno generado). Cancelar devuelve el stock; un pedido cancelado no puede reabrirse (409).")
     @ApiResponse(responseCode = "409", description = "Transición no permitida", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    public PedidoResponse cambiarEstado(@PathVariable String codigo, @Valid @RequestBody CambioEstadoRequest req) {
-        return pedidoService.cambiarEstado(codigo, req.estado());
+    public PedidoResponse cambiarEstado(@PathVariable String codigo, @Valid @RequestBody CambioEstadoRequest req,
+                                        @AuthenticationPrincipal UsuarioAutenticado yo) {
+        return pedidoService.cambiarEstado(codigo, req.estado(), req.codigoSeguimiento(), yo);
     }
 
     @PatchMapping("/{codigo}/cancelar")

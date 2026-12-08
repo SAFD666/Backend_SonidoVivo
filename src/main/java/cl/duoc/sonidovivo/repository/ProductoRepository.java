@@ -19,6 +19,9 @@ public interface ProductoRepository extends JpaRepository<Producto, Long> {
 
     boolean existsByCodigo(String codigo);
 
+    // Stock crítico: productos activos con stock menor o igual al umbral, primero los más urgentes.
+    List<Producto> findByActivoTrueAndStockLessThanEqualOrderByStockAscCodigoAsc(int umbral);
+
     // Bloquea filas (SELECT ... FOR UPDATE) ordenadas por codigo al confirmar un pedido para evitar deadlocks en compras simultaneas.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Producto p where p.codigo in :codigos order by p.codigo")

@@ -3,11 +3,14 @@ package cl.duoc.sonidovivo.model;
 import jakarta.persistence.*;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 // Tabla "pedido": datos del pedido del frontend (fecha, cliente, teléfono, total e items).
 // Usuario, estado, tipo de entrega, método de pago y dirección son claves foráneas a sus tablas del DER.
+// Cada cambio de estado queda en historial_estado_pedido y los despachos guardan su código de seguimiento.
 @Entity
 @Table(name = "pedido", uniqueConstraints = @UniqueConstraint(name = "uk_pedido_codigo", columnNames = "codigo"))
 public class Pedido {
@@ -58,12 +61,31 @@ public class Pedido {
     @Column(nullable = false)
     private int total;
 
+    // Solo despachos: se asigna al pasar a "Enviado". Vacío en retiro en tienda.
+    @Column(name = "codigo_seguimiento", length = 30)
+    private String codigoSeguimiento;
+
     @OneToMany(mappedBy = "pedido", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<DetallePedido> detalles = new ArrayList<>();
+
+    @OneToMany(mappedBy = "pedido", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("fecha ASC, id ASC")
+    private List<HistorialEstado> historial = new ArrayList<>();
 
     public void agregarDetalle(DetallePedido d) {
         d.setPedido(this);
         detalles.add(d);
+    }
+
+    // Cambia el estado y deja el registro en el historial (seguimiento del pedido).
+    public void cambiarEstado(Estado nuevo, String responsable, LocalDateTime fecha) {
+        this.estado = nuevo;
+        historial.add(new HistorialEstado(this, nuevo, fecha, responsable));
+    }
+
+    // "Retiro en Tienda (Viña del Mar)" no tiene dirección ni seguimiento de despacho
+    public boolean esRetiro() {
+        return tipoEntrega.getNombre().toLowerCase(Locale.ROOT).startsWith("retiro");
     }
 
     public Long getId() { return id; }
@@ -91,9 +113,13 @@ public class Pedido {
 
     // El estado se entrega como el enum de siempre, así las reglas de PedidoService no cambian
     public EstadoPedido getEstado() { return EstadoPedido.desdeTexto(estado.getNombre()); }
+    // Solo para los datos iniciales (DataInitializer); el resto del código usa cambiarEstado.
     public void setEstado(Estado estado) { this.estado = estado; }
 
     public int getTotal() { return total; }
     public void setTotal(int total) { this.total = total; }
+    public String getCodigoSeguimiento() { return codigoSeguimiento; }
+    public void setCodigoSeguimiento(String codigoSeguimiento) { this.codigoSeguimiento = codigoSeguimiento; }
     public List<DetallePedido> getDetalles() { return detalles; }
+    public List<HistorialEstado> getHistorial() { return historial; }
 }
