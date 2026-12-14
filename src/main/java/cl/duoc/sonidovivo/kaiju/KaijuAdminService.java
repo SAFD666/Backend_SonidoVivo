@@ -25,7 +25,7 @@ public class KaijuAdminService {
         this.jwtService = jwtService;
     }
 
-    // ----- LISTAR todos los usuarios (sin contraseñas), ordenados por nombre -----
+    //  listar todos los usuarios (sin contraseñas), ordenados por nombre
     public List<UsuarioResponse> listar(String authorization) {
         verificarAdmin(authorization);
         return repository.findAll(Sort.by("nombreCompleto")).stream()
@@ -33,13 +33,11 @@ public class KaijuAdminService {
                 .toList();
     }
 
-    // ----- EDITAR nombre, email, rol, estado y permisos -----
+    // editar nombre, email, rol, estado y permisos
     @Transactional
     public UsuarioResponse actualizar(String authorization, Long id, ActualizarUsuarioRequest request) {
         UsuarioKaiju admin = verificarAdmin(authorization);
-
-        UsuarioKaiju usuario = repository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no encontrado"));
+        UsuarioKaiju usuario = buscar(id);
 
         String email = request.email().trim().toLowerCase();
         if (!email.equals(usuario.getEmail()) && repository.existsByEmail(email)) {
@@ -71,8 +69,25 @@ public class KaijuAdminService {
         return UsuarioResponse.desde(repository.save(usuario));
     }
 
-    // Revisa el header "Authorization: Bearer <token>" y que quien llama sea un ADMIN activo.
-    // El rol se lee de la BASE (no del token): si se lo quitan, pierde el acceso al instante.
+    // eliminar un usuario 
+    @Transactional
+    public void eliminar(String authorization, Long id) {
+        UsuarioKaiju admin = verificarAdmin(authorization);
+        UsuarioKaiju usuario = buscar(id);
+
+        if (usuario.getId().equals(admin.getId())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No puedes eliminar tu propia cuenta");
+        }
+        repository.delete(usuario);
+    }
+
+    // Busca por id o responde 404 (lo usan editar y eliminar)
+    private UsuarioKaiju buscar(Long id) {
+        return repository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no encontrado"));
+    }
+
+
     private UsuarioKaiju verificarAdmin(String authorization) {
         if (authorization == null || !authorization.startsWith(PREFIJO)) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Debes iniciar sesión");

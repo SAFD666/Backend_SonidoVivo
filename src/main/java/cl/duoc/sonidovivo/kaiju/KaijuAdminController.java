@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -35,12 +36,23 @@ public class KaijuAdminController {
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Editar nombre, email, rol y estado de un usuario")
+    @Operation(summary = "Editar nombre, email, rol, estado y permisos de un usuario")
     public UsuarioResponse actualizar(
             @Parameter(hidden = true)
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @PathVariable Long id,
             @Valid @RequestBody ActualizarUsuarioRequest request) {
         return adminService.actualizar(authorization, id, request);
+    }
+
+    // eliminar un usuario. 204 = se borró y no hay nada que devolver
+    @DeleteMapping("/{id}")
+    @Operation(summary = "Eliminar un usuario (el admin no puede eliminarse a sí mismo)")
+    public ResponseEntity<Void> eliminar(
+            @Parameter(hidden = true)
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @PathVariable Long id) {
+        adminService.eliminar(authorization, id);
+        return ResponseEntity.noContent().build();
     }
 }

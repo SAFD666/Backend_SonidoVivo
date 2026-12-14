@@ -53,6 +53,9 @@ public class UsuarioKaiju {
     @Column(name = "fecha_registro", nullable = false)
     private LocalDateTime fechaRegistro = LocalDateTime.now();
 
+    @Column(length = 9)
+    private String telefono;
+    
     protected UsuarioKaiju() { }           // JPA lo necesita
 
     public UsuarioKaiju(String rut, String nombreCompleto, String email, String passwordHash, RolKaiju rol) {
